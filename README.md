@@ -1,448 +1,199 @@
-# Nginx Access Log Parser
+# 🛡️ Nginx Access Log Parser
 
-🔎 A defensive security tool for parsing, analyzing, and monitoring Nginx access logs.
+**Lightweight, offline Nginx log analysis for defensive security and infrastructure operations.**
 
-This project processes Nginx `access.log` files, extracts useful statistics, highlights suspicious activity, and generates reports in Markdown, JSON, CSV, and JSONL formats.
+Python 3.10+ · Standard library · CLI · Markdown / JSON / CSV / JSONL
 
-It is designed as a lightweight command-line utility for blue team practice, log triage, simple threat hunting, and portfolio demonstration.
+[🇬🇧 English](#english) | [🇷🇺 Русский](#russian)
 
-## 📌 Why this project
+<a id="english"></a>
 
-Web server logs often contain early indicators of reconnaissance, automated scanning, and opportunistic attacks. This tool helps transform raw Nginx access logs into structured, readable, security-oriented output without external dependencies or network access.
+## 🇬🇧 English
 
-It is useful for:
+### Overview
 
-- defensive log analysis
-- identifying suspicious request patterns
-- spotting scanner-like User-Agent values
-- finding repeated 404 and 403 activity
-- monitoring new suspicious events in real time
-- generating reports for review and investigation
+Nginx Access Log Parser turns existing access logs into structured statistics and reports. It helps administrators and security analysts review traffic, troubleshoot HTTP errors, and identify events that deserve further investigation. It reads local files; it does not scan hosts or send network requests.
 
-## ⚙️ Features
+### ✨ Features
 
-- Parse Nginx access logs
-- Support common and combined log formats
-- Read plain `.log` files and `.gz` archives
-- Count total, parsed, and failed lines
-- Show top source IP addresses
-- Show top requested paths
-- Count HTTP status codes
-- Count HTTP methods
-- Detect suspicious paths
-- Detect suspicious User-Agent values
-- Identify IP addresses with many 404 responses
-- Identify IP addresses with many 403 responses
-- Export a Markdown report
-- Export a JSON report
-- Export a CSV file with suspicious events
-- Run real-time monitoring mode for live log files
-- Append live suspicious events to JSONL
-- Use only the Python standard library
+- Parse Common and Combined access-log formats, including plain text and gzip archives.
+- Count requests, parsing failures, HTTP methods and status codes.
+- Summarize frequent IP addresses, request paths, User-Agent values and sources of HTTP 403/404 responses.
+- Flag suspicious path and User-Agent patterns for human review.
+- Export reports in Markdown, JSON and CSV.
+- Follow a plain-text log in real time, with optional JSONL event logging.
 
-## 🗂️ Project structure
+### 🚀 Quick start
 
-```text
-nginx-access-log-parser/
-├── README.md
-├── requirements.txt
-├── .gitignore
-├── examples/
-│   └── access.log
-├── reports/
-│   └── .gitkeep
-└── src/
-    ├── main.py
-    ├── legacy_single_file_version.py
-    └── nginx_access_log_parser/
-        ├── __init__.py
-        ├── __main__.py
-        ├── analyzer.py
-        ├── cli.py
-        ├── detectors.py
-        ├── models.py
-        ├── monitor.py
-        ├── parser.py
-        ├── patterns.py
-        ├── reader.py
-        └── reports.py
-```
-
-## 🧰 Requirements
-
-- Python 3.10 or newer
-- No third-party libraries required
-
-## 🚀 Quick start
-
-Run analysis against the included demo log:
+Requirements: Python 3.10 or later. No third-party dependencies.
 
 ```bash
+git clone https://github.com/BUSH-xanta/nginx-access-log-parser.git
+cd nginx-access-log-parser
 python src/main.py analyze --log examples/access.log
 ```
 
-Parse a gzipped archive:
+The repository contains a demonstration log. Use it to become familiar with the report structure before working on authorized infrastructure records.
+
+Analyze an authorized local gzip archive, if available:
 
 ```bash
-python src/main.py analyze --log /var/log/nginx/access.log.1.gz
+python src/main.py analyze --log ./my-access.log.gz
 ```
 
-Use a custom top limit:
+Write reports to separate files:
 
 ```bash
-python src/main.py analyze --log examples/access.log --top 5
+python src/main.py analyze --log examples/access.log --top 5 --markdown reports/demo.md --json reports/demo.json --csv reports/demo.csv
 ```
 
-Write reports to custom paths:
+### 📡 Monitor mode
+
+Follow the bundled demonstration file from its beginning, then wait for new lines. Press Ctrl+C to stop.
 
 ```bash
-python src/main.py analyze \
-  --log examples/access.log \
-  --markdown reports/custom-report.md \
-  --json reports/custom-report.json \
-  --csv reports/custom-events.csv
+python src/main.py monitor --log examples/access.log --from-start --jsonl reports/demo-events.jsonl
 ```
 
-Disable selected outputs:
+By default, monitoring starts at the end of a plain-text file. Only matched events are printed; a gzip archive is not supported in this mode. The file reader can reopen a rotated or truncated log.
+
+### 🧰 CLI reference
+
+`python src/main.py analyze --help` and `python src/main.py monitor --help` display available options.
+
+| Mode | Option | Purpose / default |
+| --- | --- | --- |
+| Both | `--log` | Required local log file path |
+| Analyze | `--top` | Number of top items in report summaries (10) |
+| Analyze | `--markdown`, `--json`, `--csv` | Custom output paths |
+| Analyze | `--no-markdown`, `--no-json`, `--no-csv` | Disable individual output formats |
+| Monitor | `--interval` | Polling interval in seconds (1.0) |
+| Monitor | `--from-start` | Start at the beginning instead of the end |
+| Monitor | `--jsonl` | Optional path for appended event records |
+
+### 📊 Reports
+
+| Default file | Contents |
+| --- | --- |
+| `reports/nginx-access-report.md` | Human-readable statistics and the first 30 flagged events |
+| `reports/nginx-access-report.json` | Structured analysis result |
+| `reports/suspicious-events.csv` | Flagged events; one row per matched reason |
+| JSONL path supplied to monitor | Appended live events; one object per line |
+
+CSV fields: `ip`, `time`, `method`, `path`, `status`, `reason`, `user_agent`, `raw_line`.
+
+Analysis overwrites the enabled output files. Monitoring appends JSONL records if an output path is supplied.
+
+### 🗂️ Project layout
+
+- [examples/](examples/) — demonstration log.
+- [src/main.py](src/main.py) — CLI entry point.
+- [src/nginx_access_log_parser/](src/nginx_access_log_parser/) — parsing, reading, detection, analysis, monitoring and reporting.
+- [reports/](reports/) — output directory.
+
+### 🔎 Interpretation, limitations and status
+
+- A flagged event is an indicator for investigation, not proof of an attack. One request may match multiple indicators.
+- HTTP 403/404 counts are ranked statistics, not automatic incident classifications.
+- The parser supports Common and Combined formats, not arbitrary/custom JSON access-log formats.
+- There is no GUI, SIEM integration, firewall/WAF correlation or external alert delivery.
+- A bundled demonstration file supports local smoke checks; a dedicated automated test suite is not included on the main branch.
+
+Keep reports private: original log lines may contain sensitive URLs, identifiers or other information. Analyze only logs you own or are authorized to review. No standalone license file is included in this repository.
+
+---
+
+<a id="russian"></a>
+
+## 🇷🇺 Русский
+
+### О проекте
+
+Nginx Access Log Parser преобразует существующие журналы доступа Nginx в структурированную статистику и отчёты. Он помогает системным администраторам и специалистам по информационной безопасности анализировать трафик, разбирать HTTP-ошибки и выделять события для дальнейшей проверки. Утилита читает локальные файлы и не отправляет сетевые запросы.
+
+### ✨ Возможности
+
+- Разбор форматов Common и Combined, в том числе обычных файлов и gzip-архивов.
+- Подсчёт запросов, ошибок разбора, HTTP-методов и кодов ответа.
+- Сводки по IP-адресам, запрошенным путям, User-Agent и источникам ответов HTTP 403/404.
+- Выделение подозрительных совпадений по путям и User-Agent для ручной проверки.
+- Экспорт отчётов в Markdown, JSON и CSV.
+- Наблюдение за текстовым журналом в реальном времени с опциональной записью событий в JSONL.
+
+### 🚀 Быстрый старт
+
+Требуется Python 3.10 или новее. Сторонние библиотеки не нужны.
 
 ```bash
-python src/main.py analyze --log examples/access.log --no-json --no-csv
+git clone https://github.com/BUSH-xanta/nginx-access-log-parser.git
+cd nginx-access-log-parser
+python src/main.py analyze --log examples/access.log
 ```
 
-## 📡 Real-time monitoring mode
+В репозитории есть демонстрационный журнал. На нём удобно изучить структуру отчёта, прежде чем анализировать разрешённые журналы инфраструктуры.
 
-Monitor a live Nginx access log:
+Если у вас есть собственный локальный gzip-архив:
 
 ```bash
-python src/main.py monitor --log /var/log/nginx/access.log
+python src/main.py analyze --log ./my-access.log.gz
 ```
 
-Start from the beginning of the file:
+Пример сохранения отчётов в отдельные файлы:
 
 ```bash
-python src/main.py monitor --log examples/access.log --from-start
+python src/main.py analyze --log examples/access.log --top 5 --markdown reports/demo.md --json reports/demo.json --csv reports/demo.csv
 ```
 
-Append suspicious live events to JSONL:
+### 📡 Режим мониторинга
+
+Прочитайте демонстрационный файл с начала и дождитесь появления новых строк. Остановка: Ctrl+C.
 
 ```bash
-python src/main.py monitor \
-  --log /var/log/nginx/access.log \
-  --jsonl reports/live-events.jsonl
+python src/main.py monitor --log examples/access.log --from-start --jsonl reports/demo-events.jsonl
 ```
 
-Use a custom polling interval:
+По умолчанию мониторинг начинается с конца обычного текстового файла. В консоль выводятся только совпадения с правилами. Gzip-архивы в этом режиме не поддерживаются. Чтение возобновляется при ротации или усечении журнала.
 
-```bash
-python src/main.py monitor \
-  --log /var/log/nginx/access.log \
-  --interval 0.5
-```
+### 🧰 Параметры командной строки
 
-### Notes about monitor mode
+Справка: `python src/main.py analyze --help` и `python src/main.py monitor --help`.
 
-- real-time monitoring supports plain text log files only
-- `.gz` archives are supported for analysis mode, but not for live monitoring
-- the monitor prints only suspicious events
-- stop monitoring with `Ctrl+C`
+| Режим | Параметр | Назначение / значение по умолчанию |
+| --- | --- | --- |
+| Оба | `--log` | Обязательный путь к локальному журналу |
+| Анализ | `--top` | Количество элементов в рейтингах (10) |
+| Анализ | `--markdown`, `--json`, `--csv` | Пути к выходным файлам |
+| Анализ | `--no-markdown`, `--no-json`, `--no-csv` | Отключение отдельных форматов |
+| Мониторинг | `--interval` | Интервал проверки в секундах (1.0) |
+| Мониторинг | `--from-start` | Чтение с начала файла вместо конца |
+| Мониторинг | `--jsonl` | Необязательный файл для записи событий |
 
-## 📁 Default output files
+### 📊 Отчёты
 
-By default, analysis mode creates:
+| Файл по умолчанию | Содержимое |
+| --- | --- |
+| `reports/nginx-access-report.md` | Читаемая статистика и первые 30 выделенных событий |
+| `reports/nginx-access-report.json` | Структурированный результат анализа |
+| `reports/suspicious-events.csv` | Выделенные события, по строке на каждое совпадение |
+| Путь JSONL, переданный в мониторинг | События мониторинга, по объекту на строку |
 
-```text
-reports/nginx-access-report.md
-reports/nginx-access-report.json
-reports/suspicious-events.csv
-```
+Поля CSV: `ip`, `time`, `method`, `path`, `status`, `reason`, `user_agent`, `raw_line`.
 
-In monitor mode, JSONL output is optional and only created if `--jsonl` is provided.
+При анализе включённые отчёты перезаписываются. При мониторинге записи дополняют указанный файл JSONL.
 
-## 🖥️ Example console output
+### 🗂️ Структура проекта
 
-### Analyze mode
+- [examples/](examples/) — демонстрационный журнал.
+- [src/main.py](src/main.py) — точка входа CLI.
+- [src/nginx_access_log_parser/](src/nginx_access_log_parser/) — разбор, чтение, правила, анализ, мониторинг и отчёты.
+- [reports/](reports/) — каталог результатов.
 
-```text
-Nginx Access Log Parser
-================================
-Log file: examples/access.log
-Total lines: 3
-Parsed lines: 3
-Failed lines: 0
-Time start: 2026-04-21T18:00:01+03:00
-Time end: 2026-04-21T18:01:10+03:00
-Total requests: 3
-Suspicious events: 2
+### 🔎 Интерпретация, ограничения и статус
 
-Top IP addresses:
-  192.168.1.10: 1 requests
-  192.168.1.11: 1 requests
-  45.90.12.33: 1 requests
+- Выделенное событие является поводом для проверки, а не доказательством атаки. Один запрос может соответствовать нескольким правилам.
+- Счётчики HTTP 403/404 отражают статистику, а не автоматически установленные инциденты.
+- Поддерживаются форматы Common и Combined, но не произвольные или пользовательские JSON-форматы журналов.
+- Нет графического интерфейса, интеграции с SIEM, корреляции с firewall/WAF или внешних уведомлений.
+- Для локальной проверки предусмотрен демонстрационный файл; отдельного набора автоматических тестов в основной ветке нет.
 
-HTTP status codes:
-  200: 2
-  404: 1
-
-HTTP methods:
-  GET: 3
-
-Top requested paths:
-  /: 1 requests
-  /contacts: 1 requests
-  /.env: 1 requests
-
-Top User-Agents:
-  Mozilla/5.0 (Windows NT 10.0; Win64; x64): 1 requests
-  Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X): 1 requests
-  curl/8.1.2: 1 requests
-
-Suspicious IP addresses:
-  45.90.12.33: 2 suspicious events, 1 total requests
-
-IP addresses with many 404 responses:
-  45.90.12.33: 1 404 responses, 1 unique paths, 1 total requests
-
-IP addresses with many 403 responses:
-  No 403 responses found
-
-Markdown report saved: reports/nginx-access-report.md
-JSON report saved: reports/nginx-access-report.json
-CSV suspicious events saved: reports/suspicious-events.csv
-```
-
-### Monitor mode
-
-```text
-Nginx Access Log Parser - Real-Time Monitor
-============================================
-Log file: examples/access.log
-Polling interval: 1.0 seconds
-Start position: beginning of file
-JSONL output: reports/live-events.jsonl
-Monitoring started. Press Ctrl+C to stop.
-
-[ALERT] time=2026-04-21T18:01:10+03:00 ip=45.90.12.33 status=404 method=GET path="/.env" reason="suspicious path keyword: /.env" user_agent="curl/8.1.2"
-[ALERT] time=2026-04-21T18:01:10+03:00 ip=45.90.12.33 status=404 method=GET path="/.env" reason="suspicious user-agent: curl" user_agent="curl/8.1.2"
-
-Stopping monitor...
-Observed new lines: 3
-Parsed lines: 3
-Failed lines: 0
-Suspicious events: 2
-```
-
-## 📊 Output reports
-
-### Markdown report
-
-The Markdown report is intended for human-readable review.
-
-It includes:
-
-- summary table
-- HTTP status code statistics
-- HTTP method statistics
-- top IP addresses
-- top requested paths
-- top User-Agent values
-- suspicious IP addresses
-- IP addresses with many 404 responses
-- IP addresses with many 403 responses
-- suspicious events table
-
-Default path:
-
-```text
-reports/nginx-access-report.md
-```
-
-### JSON report
-
-The JSON report is intended for structured processing and automation.
-
-Default path:
-
-```text
-reports/nginx-access-report.json
-```
-
-### CSV report
-
-The CSV report contains suspicious events and can be opened in Excel, LibreOffice Calc, or imported into other tools.
-
-Default path:
-
-```text
-reports/suspicious-events.csv
-```
-
-CSV fields:
-
-```text
-ip
-time
-method
-path
-status
-reason
-user_agent
-raw_line
-```
-
-### JSONL live event output
-
-The optional JSONL file stores suspicious events produced during monitor mode, one JSON object per line.
-
-Example path:
-
-```text
-reports/live-events.jsonl
-```
-
-## 🧠 Detection logic
-
-The parser currently focuses on two main indicators.
-
-### 1. Suspicious paths
-
-The request path is checked against known risky keywords, sensitive endpoints, and common probe targets.
-
-Examples:
-
-```text
-/.env
-/.git
-/wp-login.php
-/wp-admin
-/xmlrpc.php
-/phpmyadmin
-/admin
-/backup.sql
-/server-status
-/actuator/env
-/cgi-bin
-```
-
-### 2. Suspicious User-Agent values
-
-The `User-Agent` header is checked for names commonly associated with scanners, automation tools, or scripted requests.
-
-Examples:
-
-```text
-sqlmap
-nikto
-nmap
-masscan
-zgrab
-gobuster
-ffuf
-wpscan
-python-requests
-curl
-wget
-```
-
-A single request can produce multiple suspicious events if more than one indicator matches.
-
-## 🧪 Example access log
-
-The repository includes a small demo log file:
-
-```text
-examples/access.log
-```
-
-It contains both normal requests and intentionally suspicious requests for demonstration.
-
-Example suspicious requests:
-
-```text
-GET /.env
-GET /.git/config
-GET /wp-login.php
-GET /phpmyadmin
-GET /backup.sql
-GET /admin
-GET /actuator/env
-```
-
-## 🖥️ Running on a real server
-
-Analyze a live Nginx access log:
-
-```bash
-sudo python src/main.py analyze --log /var/log/nginx/access.log
-```
-
-Analyze an archived log:
-
-```bash
-sudo python src/main.py analyze --log /var/log/nginx/access.log.1.gz
-```
-
-Monitor a live log in real time:
-
-```bash
-sudo python src/main.py monitor --log /var/log/nginx/access.log
-```
-
-If you do not want to run the script with `sudo`, copy the log to your home directory first:
-
-```bash
-sudo cp /var/log/nginx/access.log ~/access.log
-sudo chown "$USER":"$USER" ~/access.log
-python src/main.py analyze --log ~/access.log
-```
-
-## 💼 Portfolio value
-
-This project demonstrates practical blue team and engineering skills, including:
-
-- Python scripting
-- Linux log analysis
-- Nginx log format handling
-- basic web attack indicator detection
-- defensive automation
-- report generation in multiple formats
-- real-time log monitoring
-- command-line tool design
-- modular Python project structure
-- working with compressed log files
-
-## 🔐 Security note
-
-This tool is intended only for defensive analysis of logs from systems you own or are authorized to assess.
-
-It does not scan targets, send network requests, exploit vulnerabilities, or interact with external infrastructure. It only analyzes existing log files.
-
-## ⚠️ Limitations
-
-This is a lightweight parser, not a full SIEM or monitoring platform.
-
-Current limitations:
-
-- no GeoIP enrichment
-- no HTML dashboard
-- no correlation with firewall or WAF logs
-- no alerting system beyond console output and optional JSONL logging
-- no support for custom JSON Nginx log format yet
-
-## 🔮 Future improvements
-
-Possible next steps:
-
-- add HTML report generation
-- add charts
-- add GeoIP enrichment
-- add support for JSON-formatted Nginx logs
-- add unit tests
-- add severity levels for suspicious events
-- add configuration file for custom detection rules
-- add Telegram or email notifications
-- add threshold-based alerting
-- add Docker support
-
-## 📄 License
-
-Released for educational and defensive security purposes.
+Не публикуйте отчёты без проверки: исходные строки могут содержать конфиденциальные URL, идентификаторы и другие сведения. Работайте только с собственными журналами или при наличии разрешения. Отдельного файла лицензии в репозитории пока нет.
