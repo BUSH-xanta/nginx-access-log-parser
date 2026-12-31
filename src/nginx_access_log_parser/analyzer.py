@@ -17,6 +17,7 @@ def analyze_log(
     since: datetime | None = None,
     until: datetime | None = None,
     statuses: set[int] | None = None,
+    collect_parse_errors: bool = False,
 ) -> AnalysisResult:
     total_lines = 0
     parsed_lines = 0
@@ -49,7 +50,8 @@ def analyze_log(
 
         if entry is None:
             failed_lines += 1
-            parse_errors.append({"line_number": line_number, "raw_line": line.rstrip("\r\n")})
+            if collect_parse_errors:
+                parse_errors.append({"line_number": line_number, "raw_line": line.rstrip("\r\n")})
             continue
 
         parsed_lines += 1

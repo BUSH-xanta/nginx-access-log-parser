@@ -268,6 +268,7 @@ def handle_analyze(args: argparse.Namespace) -> int:
         since=args.since,
         until=args.until,
         statuses=statuses,
+        collect_parse_errors=bool(args.errors_csv or args.errors_json),
     )
     print_analysis_summary(result, args.top)
 
