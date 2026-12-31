@@ -51,11 +51,27 @@ def write_csv_suspicious_events(result: AnalysisResult, output_path: Path) -> No
             writer.writerow(event)
 
 
+def write_parse_errors_csv(result: AnalysisResult, output_path: Path) -> None:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with output_path.open("w", encoding="utf-8", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=["line_number", "raw_line"])
+        writer.writeheader()
+        writer.writerows(result.parse_errors or [])
+
+
+def write_parse_errors_json(result: AnalysisResult, output_path: Path) -> None:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with output_path.open("w", encoding="utf-8") as file:
+        json.dump(result.parse_errors or [], file, ensure_ascii=False, indent=2)
+
+
 def write_json_report(result: AnalysisResult, output_path: Path) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     with output_path.open("w", encoding="utf-8") as file:
-        json.dump(asdict(result), file, ensure_ascii=False, indent=2)
+        report = asdict(result)
+        report.pop("parse_errors", None)
+        json.dump(report, file, ensure_ascii=False, indent=2)
 
 
 def write_markdown_report(result: AnalysisResult, output_path: Path) -> None:
@@ -86,6 +102,9 @@ def write_markdown_report(result: AnalysisResult, output_path: Path) -> None:
 | Time start | {result.time_start} |
 | Time end | {result.time_end} |
 | Total requests | {result.total_requests} |
+| Requests included by filters | {result.included_requests} |
+| Response bytes | {result.response_bytes} |
+| Average response bytes | {result.average_response_bytes:.1f} |
 | Suspicious events | {len(result.suspicious_events)} |
 
 ## HTTP Status Codes

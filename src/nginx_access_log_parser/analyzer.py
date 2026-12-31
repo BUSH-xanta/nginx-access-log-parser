@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from dataclasses import asdict
+from datetime import datetime
 from pathlib import Path
 
 from .detectors import detect_suspicious_reasons
@@ -10,7 +11,13 @@ from .parser import parse_line
 from .reader import open_log_file
 
 
-def analyze_log(path: Path, top_limit: int = 10) -> AnalysisResult:
+def analyze_log(
+    path: Path,
+    top_limit: int = 10,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    statuses: set[int] | None = None,
+) -> AnalysisResult:
     total_lines = 0
     parsed_lines = 0
     failed_lines = 0
@@ -31,22 +38,37 @@ def analyze_log(path: Path, top_limit: int = 10) -> AnalysisResult:
     ip_403_paths: dict[str, set[str]] = defaultdict(set)
 
     time_values: list[str] = []
+    filtered_lines = 0
+    response_bytes = 0
+    parse_errors: list[dict[str, int | str]] = []
 
-    for line in open_log_file(path):
+    for line_number, line in enumerate(open_log_file(path), start=1):
         total_lines += 1
 
         entry = parse_line(line)
 
         if entry is None:
             failed_lines += 1
+            parse_errors.append({"line_number": line_number, "raw_line": line.rstrip("\r\n")})
             continue
 
         parsed_lines += 1
+
+        parsed_time = datetime.fromisoformat(entry.time_iso) if entry.time_iso else None
+        if (
+            (since is not None or until is not None) and parsed_time is None
+            or since is not None and parsed_time < since
+            or until is not None and parsed_time > until
+            or statuses is not None and entry.status not in statuses
+        ):
+            filtered_lines += 1
+            continue
 
         if entry.time_iso is not None:
             time_values.append(entry.time_iso)
 
         status_counter[entry.status] += 1
+        response_bytes += entry.size
         method_counter[entry.method] += 1
         ip_counter[entry.ip] += 1
         path_counter[entry.path] += 1
@@ -136,4 +158,9 @@ def analyze_log(path: Path, top_limit: int = 10) -> AnalysisResult:
         suspicious_ips=suspicious_ips,
         not_found_ips=not_found_ips,
         forbidden_ips=forbidden_ips,
+        filtered_lines=filtered_lines,
+        response_bytes=response_bytes,
+        average_response_bytes=response_bytes / sum(status_counter.values()) if status_counter else 0.0,
+        parse_errors=parse_errors,
+        included_requests=sum(status_counter.values()),
     )
