@@ -21,6 +21,8 @@ Nginx Access Log Parser turns existing access logs into structured statistics an
 - Summarize frequent IP addresses, request paths, User-Agent values and sources of HTTP 403/404 responses.
 - Flag suspicious path and User-Agent patterns for human review.
 - Export reports in Markdown, JSON and CSV.
+- Filter analysis by an inclusive ISO 8601 time range and HTTP status codes.
+- Export malformed input lines to compact CSV or JSON files; summarize response bytes.
 - Follow a plain-text log in real time, with optional JSONL event logging.
 
 ### 🚀 Quick start
@@ -47,6 +49,14 @@ Write reports to separate files:
 python src/main.py analyze --log examples/access.log --top 5 --markdown reports/demo.md --json reports/demo.json --csv reports/demo.csv
 ```
 
+Filter to a time window and selected HTTP statuses. Timestamps must include a timezone; bounds are inclusive.
+
+```bash
+python src/main.py analyze --log examples/access.log --since '2026-04-21T18:00:00+03:00' --until '2026-04-21T18:10:00+03:00' --status 404,500 --errors-csv reports/parse-errors.csv --errors-json reports/parse-errors.json
+```
+
+`--status` can be repeated. The normal reports summarize only requests matching the filters; total, parsed and malformed line counts still describe the entire input. Response byte totals and averages use the size field present in Common/Combined logs; these formats do not provide request duration.
+
 ### 📡 Monitor mode
 
 Follow the bundled demonstration file from its beginning, then wait for new lines. Press Ctrl+C to stop.
@@ -65,6 +75,9 @@ By default, monitoring starts at the end of a plain-text file. Only matched even
 | --- | --- | --- |
 | Both | `--log` | Required local log file path |
 | Analyze | `--top` | Number of top items in report summaries (10) |
+| Analyze | `--since`, `--until` | Inclusive ISO 8601 timestamp bounds; timezone offset required |
+| Analyze | `--status` | One or more comma-separated HTTP status code lists |
+| Analyze | `--errors-csv`, `--errors-json` | Optional reports of malformed lines, including line number and raw text |
 | Analyze | `--markdown`, `--json`, `--csv` | Custom output paths |
 | Analyze | `--no-markdown`, `--no-json`, `--no-csv` | Disable individual output formats |
 | Monitor | `--interval` | Polling interval in seconds (1.0) |
@@ -97,7 +110,10 @@ Analysis overwrites the enabled output files. Monitoring appends JSONL records i
 - HTTP 403/404 counts are ranked statistics, not automatic incident classifications.
 - The parser supports Common and Combined formats, not arbitrary/custom JSON access-log formats.
 - There is no GUI, SIEM integration, firewall/WAF correlation or external alert delivery.
-- A bundled demonstration file supports local smoke checks; a dedicated automated test suite is not included on the main branch.
+- The regression suite checks the CLI entry point, filters, metrics and malformed-line exports.
+- Optional parse-error reports include original log text; protect them like the source logs.
+
+Run the regression suite with `python -m unittest discover -s tests`.
 
 Keep reports private: original log lines may contain sensitive URLs, identifiers or other information. Analyze only logs you own or are authorized to review. No standalone license file is included in this repository.
 
@@ -118,6 +134,8 @@ Nginx Access Log Parser преобразует существующие журн
 - Сводки по IP-адресам, запрошенным путям, User-Agent и источникам ответов HTTP 403/404.
 - Выделение подозрительных совпадений по путям и User-Agent для ручной проверки.
 - Экспорт отчётов в Markdown, JSON и CSV.
+- Фильтрация анализа по включительному временному диапазону ISO 8601 и кодам HTTP-ответов.
+- Экспорт некорректных строк в компактные CSV- или JSON-файлы; сводка по объёму ответов.
 - Наблюдение за текстовым журналом в реальном времени с опциональной записью событий в JSONL.
 
 ### 🚀 Быстрый старт
@@ -144,6 +162,14 @@ python src/main.py analyze --log ./my-access.log.gz
 python src/main.py analyze --log examples/access.log --top 5 --markdown reports/demo.md --json reports/demo.json --csv reports/demo.csv
 ```
 
+Фильтрация по временному диапазону и выбранным кодам HTTP. Временные метки должны включать часовой пояс; границы включаются в результат.
+
+```bash
+python src/main.py analyze --log examples/access.log --since '2026-04-21T18:00:00+03:00' --until '2026-04-21T18:10:00+03:00' --status 404,500 --errors-csv reports/parse-errors.csv --errors-json reports/parse-errors.json
+```
+
+Параметр `--status` можно указывать несколько раз. Обычные отчёты содержат только запросы, прошедшие фильтры; общее число строк, разобранных строк и ошибок относится ко всему файлу. Сумма и среднее размера ответа берутся из поля размера в форматах Common/Combined; времени обработки в этих форматах нет.
+
 ### 📡 Режим мониторинга
 
 Прочитайте демонстрационный файл с начала и дождитесь появления новых строк. Остановка: Ctrl+C.
@@ -162,6 +188,9 @@ python src/main.py monitor --log examples/access.log --from-start --jsonl report
 | --- | --- | --- |
 | Оба | `--log` | Обязательный путь к локальному журналу |
 | Анализ | `--top` | Количество элементов в рейтингах (10) |
+| Анализ | `--since`, `--until` | Включительные границы времени ISO 8601; часовой пояс обязателен |
+| Анализ | `--status` | Один или несколько списков кодов HTTP через запятую |
+| Анализ | `--errors-csv`, `--errors-json` | Необязательные отчёты о некорректных строках: номер и исходный текст |
 | Анализ | `--markdown`, `--json`, `--csv` | Пути к выходным файлам |
 | Анализ | `--no-markdown`, `--no-json`, `--no-csv` | Отключение отдельных форматов |
 | Мониторинг | `--interval` | Интервал проверки в секундах (1.0) |
@@ -194,6 +223,8 @@ python src/main.py monitor --log examples/access.log --from-start --jsonl report
 - Счётчики HTTP 403/404 отражают статистику, а не автоматически установленные инциденты.
 - Поддерживаются форматы Common и Combined, но не произвольные или пользовательские JSON-форматы журналов.
 - Нет графического интерфейса, интеграции с SIEM, корреляции с firewall/WAF или внешних уведомлений.
-- Для локальной проверки предусмотрен демонстрационный файл; отдельного набора автоматических тестов в основной ветке нет.
+- Необязательные отчёты об ошибках содержат исходный текст журнала; защищайте их так же, как исходные файлы.
+
+Запустите регрессионные тесты командой `python -m unittest discover -s tests`.
 
 Не публикуйте отчёты без проверки: исходные строки могут содержать конфиденциальные URL, идентификаторы и другие сведения. Работайте только с собственными журналами или при наличии разрешения. Отдельного файла лицензии в репозитории пока нет.

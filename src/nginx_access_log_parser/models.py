@@ -49,3 +49,8 @@ class AnalysisResult:
     suspicious_ips: list[dict[str, int | str]]
     not_found_ips: list[dict[str, int | str]]
     forbidden_ips: list[dict[str, int | str]]
+    filtered_lines: int = 0
+    response_bytes: int = 0
+    average_response_bytes: float = 0.0
+    parse_errors: list[dict[str, int | str]] | None = None
+    included_requests: int = 0

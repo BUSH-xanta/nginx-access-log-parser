@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 from pathlib import Path
 from typing import Sequence
 
@@ -11,7 +12,30 @@ from .reports import (
     write_csv_suspicious_events,
     write_json_report,
     write_markdown_report,
+    write_parse_errors_csv,
+    write_parse_errors_json,
 )
+
+
+def parse_iso_datetime(value: str) -> datetime:
+    normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("use ISO 8601, e.g. 2026-04-21T18:00:00+03:00") from error
+    if parsed.utcoffset() is None:
+        raise argparse.ArgumentTypeError("include a timezone offset, e.g. +03:00 or Z")
+    return parsed
+
+
+def parse_statuses(value: str) -> set[int]:
+    try:
+        statuses = {int(part) for part in value.split(",")}
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("use comma-separated HTTP status codes") from error
+    if not statuses or any(status < 100 or status > 599 for status in statuses):
+        raise argparse.ArgumentTypeError("HTTP status codes must be between 100 and 599")
+    return statuses
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -36,6 +60,20 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=10,
         help="Number of top items to include in summary. Default: 10.",
     )
+    analyze_parser.add_argument(
+        "--since", type=parse_iso_datetime,
+        help="Include requests at or after this ISO 8601 timestamp (timezone required).",
+    )
+    analyze_parser.add_argument(
+        "--until", type=parse_iso_datetime,
+        help="Include requests at or before this ISO 8601 timestamp (timezone required).",
+    )
+    analyze_parser.add_argument(
+        "--status", action="append", type=parse_statuses, metavar="CODES",
+        help="Include only these status codes; repeat or use comma-separated codes, e.g. 404,500.",
+    )
+    analyze_parser.add_argument("--errors-csv", help="Optional CSV report of malformed input lines.")
+    analyze_parser.add_argument("--errors-json", help="Optional JSON report of malformed input lines.")
     analyze_parser.add_argument(
         "--markdown",
         default="reports/nginx-access-report.md",
@@ -118,9 +156,13 @@ def print_analysis_summary(result: AnalysisResult, top_limit: int) -> None:
     print(f"Total lines: {result.total_lines}")
     print(f"Parsed lines: {result.parsed_lines}")
     print(f"Failed lines: {result.failed_lines}")
+    print(f"Filtered lines: {result.filtered_lines}")
+    print(f"Response bytes: {result.response_bytes}")
+    print(f"Average response bytes: {result.average_response_bytes:.1f}")
     print(f"Time start: {result.time_start}")
     print(f"Time end: {result.time_end}")
     print(f"Total requests: {result.total_requests}")
+    print(f"Requests included by filters: {result.included_requests}")
     print(f"Suspicious events: {len(result.suspicious_events)}")
 
     print()
@@ -215,7 +257,19 @@ def handle_analyze(args: argparse.Namespace) -> int:
         print("Error: --top must be greater than 0")
         return 1
 
-    result = analyze_log(log_path, top_limit=args.top)
+    if args.since and args.until and args.since > args.until:
+        print("Error: --since must be earlier than or equal to --until")
+        return 1
+
+    statuses = set().union(*(args.status or [])) if args.status else None
+    result = analyze_log(
+        log_path,
+        top_limit=args.top,
+        since=args.since,
+        until=args.until,
+        statuses=statuses,
+        collect_parse_errors=bool(args.errors_csv or args.errors_json),
+    )
     print_analysis_summary(result, args.top)
 
     if not args.no_markdown:
@@ -232,6 +286,15 @@ def handle_analyze(args: argparse.Namespace) -> int:
         csv_report_path = Path(args.csv)
         write_csv_suspicious_events(result, csv_report_path)
         print(f"CSV suspicious events saved: {csv_report_path}")
+
+    if args.errors_csv:
+        error_path = Path(args.errors_csv)
+        write_parse_errors_csv(result, error_path)
+        print(f"CSV parse errors saved: {error_path}")
+    if args.errors_json:
+        error_path = Path(args.errors_json)
+        write_parse_errors_json(result, error_path)
+        print(f"JSON parse errors saved: {error_path}")
 
     return 0
 
